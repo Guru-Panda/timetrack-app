@@ -6,11 +6,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   const { name, password } = await req.json()
 
   const admin = createAdminClient()
-  const now = new Date().toISOString()
   const { data: invite } = await admin.from('invites')
     .select('*, organization:organizations(*)')
-    .eq('token', token).eq('used', false).gt('expires_at', now).maybeSingle()
-  if (!invite) return NextResponse.json({ error: 'Invite not found or expired' }, { status: 404 })
+    .eq('token', token).maybeSingle()
+  if (!invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
+
+  // If this email is already a member of the org, treat this click as a no-op success.
+  const { data: usersData } = await admin.auth.admin.listUsers()
+  const existingUser = usersData?.users?.find(x => x.email?.toLowerCase() === invite.email.toLowerCase())
+  if (existingUser) {
+    const { data: existingProfile } = await admin.from('profiles')
+      .select('id').eq('user_id', existingUser.id).eq('org_id', invite.org_id).maybeSingle()
+    if (existingProfile) {
+      await admin.from('invites').update({ used: true }).eq('email', invite.email).eq('org_id', invite.org_id).eq('used', false)
+      return NextResponse.json({ success: true, already_member: true })
+    }
+  }
+
+  // From here we're joining fresh. Reject used/expired links at this point.
+  if (invite.used) return NextResponse.json({ error: 'Invite already used' }, { status: 410 })
+  if (new Date(invite.expires_at) < new Date()) {
+    return NextResponse.json({ error: 'Invite expired' }, { status: 410 })
+  }
 
   const { data: authData, error: authError } = await admin.auth.admin.createUser({
     email: invite.email, password, email_confirm: true,
@@ -30,6 +47,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     return NextResponse.json({ error: profileError.message }, { status: 500 })
   }
 
-  await admin.from('invites').update({ used: true }).eq('id', invite.id)
+  // Mark every outstanding invite for this email+org as used, so sibling links
+  // from repeat sends show "already joined" instead of asking to sign up again.
+  await admin.from('invites').update({ used: true })
+    .eq('email', invite.email).eq('org_id', invite.org_id).eq('used', false)
+
   return NextResponse.json({ success: true })
 }

@@ -9,7 +9,7 @@ import { Clock, CheckCircle } from 'lucide-react'
 
 export default function InvitePage() {
   const { token } = useParams<{ token: string }>()
-  const [invite, setInvite] = useState<{ email: string; org_name: string } | null>(null)
+  const [invite, setInvite] = useState<{ email: string; org_name: string; already_member?: boolean } | null>(null)
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
@@ -75,6 +75,22 @@ export default function InvitePage() {
   )
 
   if (!invite) return null
+
+  if (invite.already_member) return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+      <div className="card" style={{ padding: '2rem', maxWidth: 400, width: '100%', textAlign: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <CheckCircle size={22} color="var(--green)" />
+          <span style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)' }}>You&apos;re already a member</span>
+        </div>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
+          <strong style={{ color: 'var(--text-primary)' }}>{invite.email}</strong> is already part of
+          <strong style={{ color: 'var(--purple-pale)' }}> {invite.org_name}</strong>. No need to accept this invite again.
+        </p>
+        <a href="/login" className="btn-primary" style={{ display: 'inline-block', padding: '0.6rem 1.25rem', textDecoration: 'none' }}>Go to login →</a>
+      </div>
+    </div>
+  )
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>

@@ -20,10 +20,6 @@ export async function POST(req: Request) {
   if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 })
 
   const admin = createAdminClient()
-  const now = new Date().toISOString()
-  const { data: existing } = await admin.from('invites')
-    .select('id').eq('email', email).eq('org_id', org_id).eq('used', false).gt('expires_at', now).maybeSingle()
-  if (existing) return NextResponse.json({ error: 'Active invite already exists for this email' }, { status: 400 })
 
   // Fetch org name for the email
   const { data: org } = await admin.from('organizations').select('name').eq('id', org_id).single()

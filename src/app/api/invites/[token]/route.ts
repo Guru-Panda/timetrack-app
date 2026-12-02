@@ -5,12 +5,30 @@ import { createAdminClient } from '@/lib/supabase/admin'
 export async function GET(_: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const admin = createAdminClient()
-  const now = new Date().toISOString()
   const { data: invite } = await admin.from('invites')
-    .select('email, organization:organizations(name)')
-    .eq('token', token).eq('used', false).gt('expires_at', now).maybeSingle()
-  if (!invite) return NextResponse.json({ error: 'Invite not found or expired' }, { status: 404 })
+    .select('email, used, expires_at, org_id, organization:organizations(name)')
+    .eq('token', token).maybeSingle()
+  if (!invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
+
   const org = invite.organization as unknown as { name: string } | null
+
+  // If this email is already a member of this org, surface a friendly state
+  // instead of a 404, so clicking any of several invite links Just Works.
+  const { data: authUser } = await admin.auth.admin.listUsers()
+  const u = authUser?.users?.find(x => x.email?.toLowerCase() === invite.email.toLowerCase())
+  if (u) {
+    const { data: profile } = await admin.from('profiles')
+      .select('id').eq('user_id', u.id).eq('org_id', invite.org_id).maybeSingle()
+    if (profile) {
+      return NextResponse.json({ email: invite.email, org_name: org?.name, already_member: true })
+    }
+  }
+
+  if (invite.used) return NextResponse.json({ error: 'Invite already used' }, { status: 410 })
+  if (new Date(invite.expires_at) < new Date()) {
+    return NextResponse.json({ error: 'Invite expired' }, { status: 410 })
+  }
+
   return NextResponse.json({ email: invite.email, org_name: org?.name })
 }
 
