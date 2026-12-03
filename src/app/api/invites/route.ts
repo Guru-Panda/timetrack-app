@@ -69,12 +69,20 @@ export async function POST(req: Request) {
       })
       emailSent = true
     } catch (emailErr) {
+      const msg = emailErr instanceof Error ? emailErr.message : String(emailErr)
       console.error('Email send failed:', emailErr)
       return NextResponse.json(
-        { error: 'Invite created but email failed to send. Check your SMTP settings.' },
+        { error: `Email send failed: ${msg}`, invite_url: `${process.env.NEXT_PUBLIC_APP_URL || ''}/invite/${invite.token}` },
         { status: 500 }
       )
     }
+  } else {
+    return NextResponse.json({
+      ...invite,
+      email_sent: false,
+      warning: 'GMAIL_USER / GMAIL_APP_PASSWORD not configured on the server — invite created but no email sent. Share this link manually:',
+      invite_url: `${process.env.NEXT_PUBLIC_APP_URL || ''}/invite/${invite.token}`,
+    })
   }
 
   return NextResponse.json({ ...invite, email_sent: emailSent })
