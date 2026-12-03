@@ -54,7 +54,8 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ userId:
   if (target.role === 'owner') return NextResponse.json({ error: 'Cannot remove the owner' }, { status: 403 })
   if (userId === profile.user_id) return NextResponse.json({ error: 'Cannot remove yourself' }, { status: 403 })
 
-  await admin.from('profiles').delete().eq('user_id', userId)
-  await admin.auth.admin.deleteUser(userId)
-  return NextResponse.json({ success: true })
+  // Soft-delete: keep the profile row + auth user so time entries, leave records
+  // and other history stay intact. Re-inviting the same email reactivates them.
+  await admin.from('profiles').update({ removed_at: new Date().toISOString() }).eq('user_id', userId)
+  return NextResponse.json({ success: true, soft_deleted: true })
 }

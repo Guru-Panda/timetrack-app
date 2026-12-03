@@ -18,8 +18,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   const u = authUser?.users?.find(x => x.email?.toLowerCase() === invite.email.toLowerCase())
   if (u) {
     const { data: profile } = await admin.from('profiles')
-      .select('id').eq('user_id', u.id).eq('org_id', invite.org_id).maybeSingle()
-    if (profile) {
+      .select('id, removed_at').eq('user_id', u.id).eq('org_id', invite.org_id).maybeSingle()
+    // Only "already member" if the profile is active. A removed profile means
+    // they can rejoin via this link and we'll reactivate their old data.
+    if (profile && !profile.removed_at) {
       return NextResponse.json({ email: invite.email, org_name: org?.name, already_member: true })
     }
   }

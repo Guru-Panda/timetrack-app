@@ -11,15 +11,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     .eq('token', token).maybeSingle()
   if (!invite) return NextResponse.json({ error: 'Invite not found' }, { status: 404 })
 
-  // If this email is already a member of the org, treat this click as a no-op success.
+  // Check if auth user + profile already exist for this email in this org.
   const { data: usersData } = await admin.auth.admin.listUsers()
   const existingUser = usersData?.users?.find(x => x.email?.toLowerCase() === invite.email.toLowerCase())
   if (existingUser) {
     const { data: existingProfile } = await admin.from('profiles')
-      .select('id').eq('user_id', existingUser.id).eq('org_id', invite.org_id).maybeSingle()
-    if (existingProfile) {
+      .select('id, removed_at').eq('user_id', existingUser.id).eq('org_id', invite.org_id).maybeSingle()
+
+    if (existingProfile && !existingProfile.removed_at) {
+      // Already an active member — idempotent no-op.
       await admin.from('invites').update({ used: true }).eq('email', invite.email).eq('org_id', invite.org_id).eq('used', false)
       return NextResponse.json({ success: true, already_member: true })
+    }
+
+    if (existingProfile && existingProfile.removed_at) {
+      // REACTIVATE: clear removed_at, refresh name, reset password. All their
+      // old time entries, leave records, etc. become visible again.
+      await admin.from('profiles').update({
+        removed_at: null,
+        full_name: name || undefined,
+      }).eq('id', existingProfile.id)
+      await admin.auth.admin.updateUserById(existingUser.id, { password })
+      await admin.from('invites').update({ used: true }).eq('email', invite.email).eq('org_id', invite.org_id).eq('used', false)
+      return NextResponse.json({ success: true, reactivated: true })
     }
   }
 

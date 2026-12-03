@@ -15,7 +15,7 @@ export default async function MembersPage() {
 
   const now = new Date().toISOString()
   const [membersRes, invitesRes, authUsersRes] = await Promise.all([
-    admin.from('profiles').select('*').eq('org_id', profile.org_id).order('created_at'),
+    admin.from('profiles').select('*').eq('org_id', profile.org_id).is('removed_at', null).order('created_at'),
     admin.from('invites').select('*').eq('org_id', profile.org_id).eq('used', false).gt('expires_at', now).order('created_at', { ascending: false }),
     admin.auth.admin.listUsers(),
   ])
